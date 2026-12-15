@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>RAM 실험실</title>
+  <style>
+    body{margin:0;padding:24px;background:#101827;color:#eef4ff;font:16px system-ui,sans-serif}
+    main{max-width:720px;margin:auto;background:#1b2940;padding:22px;border-radius:16px}
+    h1{margin-top:0}
+    .muted{color:#b7c5d9;font-size:14px}
+    .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0}
+    .stat{background:#101827;padding:14px;border-radius:10px}
+    .value{font-size:24px;font-weight:700;overflow-wrap:anywhere}
+    button{border:0;border-radius:9px;padding:11px 16px;margin:4px;font-weight:700;cursor:pointer}
+    #start{background:#4ade80;color:#102016}
+    #stop{background:#fb7185;color:#2b0b12}
+    code{background:#101827;padding:2px 5px;border-radius:4px}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>RAM 실험실</h1>
+    <p class="muted">브라우저 안에서 메모리 할당과 해제를 관찰하는 실험입니다. 실제 사용 가능 메모리는 브라우저와 기기마다 다릅니다.</p>
+    <div class="stats">
+      <div class="stat"><div class="muted">현재 실험용 할당량</div><div class="value" id="allocated">0 MB</div></div>
+      <div class="stat"><div class="muted">누적 할당 횟수</div><div class="value" id="count">0</div></div>
+      <div class="stat"><div class="muted">생성 간격</div><div class="value">1 ms 목표</div></div>
+      <div class="stat"><div class="muted">상태</div><div class="value" id="status">대기 중</div></div>
+    </div>
+    <p>
+      <button id="start">실험 시작</button>
+      <button id="stop">중지 및 메모리 해제</button>
+    </p>
+    <p class="muted" id="support">메모리 정보 확인 중…</p>
+    <p class="muted">브라우저 탭을 닫거나 중지 버튼(또는 Ctrl+Alt+Shift+1)을 눌러 실험을 종료하고 메모리를 해제할 수 있습니다.</p>
+  </main>
+
+  <script>
+    (() => {
+      const $ = id => document.getElementById(id);
+      let blocks = [], timer = null, allocations = 0, bytes = 0;
+      const chunkSize = 1024 * 1024;
+
+      function render() {
+        $('allocated').textContent = (bytes / chunkSize).toFixed(0) + ' MB';
+        $('count').textContent = allocations.toLocaleString();
+      }
+
+      function stop(release = true) {
+        if (timer !== null) clearInterval(timer);
+        timer = null;
+        if (release) {
+          blocks = [];
+          bytes = 0;
+        }
+        $('status').textContent = '중지됨';
+        render();
+      }
+
+      function tick() {
+        try {
+          const block = new Uint8Array(chunkSize);
+          // 실제 페이지에서 메모리가 커밋되도록 일부 페이지에 값을 기록합니다.
+          for (let i = 0; i < block.length; i += 4096) block[i] = 1;
+          blocks.push(block);
+          bytes += chunkSize;
+          allocations++;
+          render();
+        } catch (e) {
+          stop(false);
+          $('status').textContent = '브라우저가 할당을 거부함';
+        }
+      }
+
+      $('start').addEventListener('click', () => {
+        if (timer !== null) return;
+        $('status').textContent = '실행 중';
+        timer = setInterval(tick, 1);
+      });
+
+      $('stop').addEventListener('click', () => stop(true));
+
+      document.addEventListener('keydown', e => {
+        if (e.ctrlKey && e.altKey && e.shiftKey && e.key === '1') {
+          e.preventDefault();
+          stop(true);
+        }
+      });
+
+      if (performance.memory) {
+        const m = performance.memory;
+        $('support').textContent = '브라우저 메모리 정보 API 감지됨. 현재 JS 힙 사용량: ' + (m.usedJSHeapSize / 1048576).toFixed(1) + ' MB (참고값이며 전체 RAM 사용량은 아닙니다).';
+      } else {
+        $('support').textContent = '이 브라우저는 JS 힙 메모리 정보를 제공하지 않습니다. 할당량은 이 실험 페이지가 보유한 메모리 기준입니다.';
+      }
+
+      render();
+    })();
+  </script>
+</body>
+</html>
